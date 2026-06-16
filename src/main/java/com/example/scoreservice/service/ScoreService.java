@@ -101,8 +101,10 @@ public class ScoreService {
      * Check health of service
      */
     public String checkHealth() {
-        String timestamp = new java.time.LocalDateTime.now().format(
-                java.time.format.DateTimeFormatter.ISO_DATE_TIME);
-        return "{\"status\": \"UP\", \"service\": \"score-service\", \"database\": \"DynamoDB\", \"timestamp\": \"" + timestamp + "\", \"version\": \"1.0.0\"}";
+        // String timestamp = new java.time.LocalDateTime.now().format(
+        //         java.time.format.DateTimeFormatter.ISO_DATE_TIME);
+       // return "{\"status\": \"UP\", \"service\": \"score-service\", \"database\": \"DynamoDB\", \"timestamp\": \"" + timestamp + "\", \"version\": \"1.0.0\"}";
+       return "date";
     }
+
 }

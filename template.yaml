@@ -34,7 +34,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'score-service-${Environment}'
-      CodeUri: target/
+      CodeUri: ./
       Handler: com.example.scoreservice.lambda.StreamLambdaHandler
       Runtime: java21
 

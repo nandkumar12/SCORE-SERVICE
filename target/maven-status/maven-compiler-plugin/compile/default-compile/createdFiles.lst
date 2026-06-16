@@ -1,2 +1,7 @@
+com\example\scoreservice\model\Score.class
 com\example\scoreservice\controller\PointsController.class
+com\example\scoreservice\repository\ScoreRepository.class
+com\example\scoreservice\service\HealthCheckService.class
+com\example\scoreservice\service\ScoreService.class
+com\example\scoreservice\lambda\StreamLambdaHandler.class
 com\example\scoreservice\ScoreServiceApplication.class

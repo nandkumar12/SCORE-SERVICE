@@ -1,7 +1,7 @@
 package com.example.scoreservice.lambda;
 
-import com.amazonaws.lambda.core.Context;
-import com.amazonaws.lambda.core.RequestStreamHandler;
+import com.amazonaws.services.lambda.runtime.Context;
+import com.amazonaws.services.lambda.runtime.RequestStreamHandler;
 import com.example.scoreservice.model.Score;
 import com.example.scoreservice.service.HealthCheckService;
 import com.example.scoreservice.service.ScoreService;

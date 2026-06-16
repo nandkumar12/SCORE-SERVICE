@@ -1,2 +1,7 @@
+C:\projects\score-service\src\main\java\com\example\scoreservice\repository\ScoreRepository.java
 C:\projects\score-service\src\main\java\com\example\scoreservice\ScoreServiceApplication.java
+C:\projects\score-service\src\main\java\com\example\scoreservice\service\HealthCheckService.java
+C:\projects\score-service\src\main\java\com\example\scoreservice\model\Score.java
+C:\projects\score-service\src\main\java\com\example\scoreservice\lambda\StreamLambdaHandler.java
 C:\projects\score-service\src\main\java\com\example\scoreservice\controller\PointsController.java
+C:\projects\score-service\src\main\java\com\example\scoreservice\service\ScoreService.java

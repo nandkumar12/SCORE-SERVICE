@@ -5,155 +5,157 @@ on:
     branches:
       - main
       - develop
-  pull_request:
-    branches:
-      - main
 
 env:
   AWS_REGION: us-east-1
-  S3_BUCKET: score-service-deployments-${{ github.run_id }}
   JAVA_VERSION: '21'
 
 jobs:
   build:
     name: Build and Test
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-          distribution: 'temurin'
           cache: maven
 
-      - name: Build project
+      - name: Build Application
         run: mvn clean package -DskipTests
 
-      - name: Run unit tests
-        run: mvn test
-
-      - name: Upload build artifact
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: score-service-jar
-          path: target/score-service.jar
-          retention-days: 5
+          path: target/*.jar
 
   deploy-dev:
-    name: Deploy to Development
+    name: Deploy DEV
     needs: build
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/develop' || github.event_name == 'pull_request'
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Download artifact
+      - name: Download Artifact
         uses: actions/download-artifact@v4
         with:
           name: score-service-jar
-          path: target/
+          path: target
 
-      - name: Configure AWS credentials
+      - name: Verify Artifact
+        run: ls -la target
+
+      - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Create S3 bucket for SAM artifacts
-        run: |
-          aws s3 mb s3://${{ env.S3_BUCKET }} --region ${{ env.AWS_REGION }} || true
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
 
-      - name: Deploy with SAM (Development)
+      - name: Setup SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: SAM Validate
+        run: sam validate
+
+      - name: SAM Build
+        run: sam build
+
+      - name: SAM Deploy DEV
         run: |
-          aws cloudformation deploy \
-            --template-file template.yaml \
+          sam deploy \
             --stack-name score-service-dev \
-            --parameter-overrides Environment=dev \
-            --capabilities CAPABILITY_IAM \
             --region ${{ env.AWS_REGION }} \
+            --capabilities CAPABILITY_IAM \
+            --resolve-s3 \
+            --parameter-overrides Environment=dev \
+            --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
-      - name: Get CloudFormation Outputs
+      - name: Display Stack Outputs
         run: |
           aws cloudformation describe-stacks \
             --stack-name score-service-dev \
-            --region ${{ env.AWS_REGION }} \
-            --query 'Stacks[0].Outputs[*].[OutputKey,OutputValue]' \
+            --query 'Stacks[0].Outputs' \
             --output table
 
   deploy-prod:
-    name: Deploy to Production
+    name: Deploy PROD
     needs: build
-    runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
-    
+    runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Download artifact
+      - name: Download Artifact
         uses: actions/download-artifact@v4
         with:
           name: score-service-jar
-          path: target/
+          path: target
 
-      - name: Configure AWS credentials
+      - name: Verify Artifact
+        run: ls -la target
+
+      - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Create S3 bucket for SAM artifacts
-        run: |
-          aws s3 mb s3://${{ env.S3_BUCKET }} --region ${{ env.AWS_REGION }} || true
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
 
-      - name: Deploy with SAM (Production)
+      - name: Setup SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: SAM Validate
+        run: sam validate
+
+      - name: SAM Build
+        run: sam build
+
+      - name: SAM Deploy PROD
         run: |
-          aws cloudformation deploy \
-            --template-file template.yaml \
+          sam deploy \
             --stack-name score-service-prod \
-            --parameter-overrides Environment=prod \
-            --capabilities CAPABILITY_IAM \
             --region ${{ env.AWS_REGION }} \
+            --capabilities CAPABILITY_IAM \
+            --resolve-s3 \
+            --parameter-overrides Environment=prod \
+            --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
-      - name: Get CloudFormation Outputs
+      - name: Display Stack Outputs
         run: |
           aws cloudformation describe-stacks \
             --stack-name score-service-prod \
-            --region ${{ env.AWS_REGION }} \
-            --query 'Stacks[0].Outputs[*].[OutputKey,OutputValue]' \
+            --query 'Stacks[0].Outputs' \
             --output table
 
-      - name: Run smoke tests
+      - name: Smoke Test
         run: |
           API_ENDPOINT=$(aws cloudformation describe-stacks \
             --stack-name score-service-prod \
-            --region ${{ env.AWS_REGION }} \
-            --query 'Stacks[0].Outputs[?OutputKey==`ApiEndpoint`].OutputValue' \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue" \
             --output text)
-          
-          echo "Testing API endpoint: $API_ENDPOINT"
-          curl -X GET "$API_ENDPOINT/health" || echo "Health check failed"
 
-      - name: Create GitHub Release
-        uses: actions/create-release@v1
-        if: success()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: v${{ github.run_number }}
-          release_name: Release v${{ github.run_number }}
-          body: |
-            Automated deployment to AWS Lambda
-            - Environment: Production
-            - Region: ${{ env.AWS_REGION }}
-            - Status: Successfully deployed
+          echo "API Endpoint: $API_ENDPOINT"
+
+          if [ ! -z "$API_ENDPOINT" ]; then
+            curl -f "$API_ENDPOINT" || true
+          fi

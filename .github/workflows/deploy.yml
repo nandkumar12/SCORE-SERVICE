@@ -40,7 +40,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: score-service-jar
-          path: target/score-service.jar
+          path: target/*.jar
           retention-days: 5
 
   deploy-dev:

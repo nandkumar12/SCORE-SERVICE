@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Transform: AWS::Serverless-2010-05-13
-Description: 'Score Service - Spring Boot Lambda with DynamoDB'
+Transform: AWS::Serverless-2016-10-31
+Description: Score Service
 
 Parameters:
   Environment:
@@ -8,27 +8,16 @@ Parameters:
     Default: dev
     AllowedValues:
       - dev
-      - staging
       - prod
-    Description: Environment name
-  
-  JavaRuntime:
-    Type: String
-    Default: java21
-    Description: Java runtime version for Lambda
 
 Globals:
   Function:
-    Timeout: 60
+    Runtime: java21
     MemorySize: 512
-    Runtime: !Ref JavaRuntime
-    Environment:
-      Variables:
-        ENVIRONMENT: !Ref Environment
-        DYNAMODB_TABLE_NAME: !Ref ScoresTable
+    Timeout: 60
 
 Resources:
-  # DynamoDB Table for Scores
+
   ScoresTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -40,154 +29,37 @@ Resources:
       KeySchema:
         - AttributeName: userId
           KeyType: HASH
-      StreamSpecification:
-        StreamViewType: NEW_AND_OLD_IMAGES
-      Tags:
-        - Key: Environment
-          Value: !Ref Environment
-        - Key: Application
-          Value: score-service
 
-  # Lambda Execution Role
-  ScoreLambdaRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-      Policies:
-        - PolicyName: DynamoDBAccess
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                  - dynamodb:PutItem
-                  - dynamodb:UpdateItem
-                  - dynamodb:DeleteItem
-                  - dynamodb:Query
-                  - dynamodb:Scan
-                Resource: !GetAtt ScoresTable.Arn
-
-  # Lambda Function
   ScoreServiceFunction:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub 'score-service-${Environment}'
-      CodeUri: target/score-service.jar
+      CodeUri: target/
       Handler: com.example.scoreservice.lambda.StreamLambdaHandler
-      Role: !GetAtt ScoreLambdaRole.Arn
-      Tags:
-        Environment: !Ref Environment
-        Application: score-service
+      Runtime: java21
 
-  # API Gateway
-  ScoreServiceApi:
-    Type: AWS::Serverless::Api
-    Properties:
-      StageName: !Ref Environment
-      TracingEnabled: true
-      MethodSettings:
-        - ResourcePath: '/**'
-          HttpMethod: '*'
-          LoggingLevel: INFO
-          DataTraceEnabled: true
-          MetricsEnabled: true
-      Tags:
-        Environment: !Ref Environment
-        Application: score-service
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ScoresTable
 
-  # Lambda API Integration
-  ScoreServiceApiIntegration:
-    Type: AWS::ApiGateway::Resource
-    Properties:
-      RestApiId: !Ref ScoreServiceApi
-      ParentId: !GetAtt ScoreServiceApi.RootResourceId
-      PathPart: api
+      Environment:
+        Variables:
+          DYNAMODB_TABLE_NAME: !Ref ScoresTable
+          ENVIRONMENT: !Ref Environment
 
-  # Add Lambda integration to API Gateway
-  ScoreLambdaPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref ScoreServiceFunction
-      Action: lambda:InvokeFunction
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ScoreServiceApi}/*/*'
-
-  # CloudWatch Log Group for Lambda
-  ScoreLambdaLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub '/aws/lambda/score-service-${Environment}'
-      RetentionInDays: 30
-
-  # CloudWatch Alarms
-  LambdaErrorAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub 'score-service-lambda-errors-${Environment}'
-      AlarmDescription: Alert when Lambda has errors
-      MetricName: Errors
-      Namespace: AWS/Lambda
-      Statistic: Sum
-      Period: 300
-      EvaluationPeriods: 1
-      Threshold: 5
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      Dimensions:
-        - Name: FunctionName
-          Value: !Ref ScoreServiceFunction
-
-  DynamoDBThrottleAlarm:
-    Type: AWS::CloudWatch::Alarm
-    Properties:
-      AlarmName: !Sub 'score-service-dynamodb-throttle-${Environment}'
-      AlarmDescription: Alert when DynamoDB is throttled
-      MetricName: UserErrors
-      Namespace: AWS/DynamoDB
-      Statistic: Sum
-      Period: 60
-      EvaluationPeriods: 1
-      Threshold: 1
-      ComparisonOperator: GreaterThanOrEqualToThreshold
-      Dimensions:
-        - Name: TableName
-          Value: !Ref ScoresTable
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
 
 Outputs:
-  ScoreLambdaFunctionArn:
-    Description: ARN of the Score Service Lambda function
-    Value: !GetAtt ScoreServiceFunction.Arn
-    Export:
-      Name: !Sub 'ScoreLambdaArn-${Environment}'
-
-  ScoreLambdaFunctionName:
-    Description: Name of the Score Service Lambda function
+  LambdaFunction:
     Value: !Ref ScoreServiceFunction
-    Export:
-      Name: !Sub 'ScoreLambdaName-${Environment}'
 
-  ScoresTableName:
-    Description: Name of the DynamoDB Scores table
+  TableName:
     Value: !Ref ScoresTable
-    Export:
-      Name: !Sub 'ScoresTableName-${Environment}'
-
-  ScoresTableArn:
-    Description: ARN of the DynamoDB Scores table
-    Value: !GetAtt ScoresTable.Arn
-    Export:
-      Name: !Sub 'ScoresTableArn-${Environment}'
 
   ApiEndpoint:
-    Description: API Gateway endpoint URL
-    Value: !Sub 'https://${ScoreServiceApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
-    Export:
-      Name: !Sub 'ScoreServiceApiEndpoint-${Environment}'
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
